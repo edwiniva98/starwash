@@ -1605,6 +1605,89 @@ async def handle_menu(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if texto in ("➕ Entrada material", "Entrada material", "entrada de material", "Entrada de material"):
         if not await check_admin(update): return
         return await _mostrar_menu_materiales_entrada(update, context)
+
+    # ── Procesar cantidad pendiente de entrada (admin usó menú de botones) ──────
+    ep = context.user_data.pop("entrada_pendiente", None)
+    if ep:
+        nums = re.findall(r'\d+', texto)
+        if not nums:
+            context.user_data["entrada_pendiente"] = ep  # restaurar
+            await update.message.reply_text("Escribe solo el número, por ejemplo: _5_", parse_mode="Markdown")
+            return
+        material_key = ep["material_key"]
+        tipo = ep["tipo"]
+        info = MATERIALES[material_key]
+        responsable = update.effective_user.first_name or "Admin"
+        if tipo == "piezas":
+            cantidad = int(nums[0])
+            nota = ""
+        elif tipo == "cajas":
+            pzs = PIEZAS_POR_CAJA.get(material_key, 1)
+            cajas = int(nums[0])
+            cantidad = cajas * pzs
+            nota = f"({cajas} caja{'s' if cajas > 1 else ''} × {pzs} pzs)"
+        else:  # cajas_y_piezas
+            pzs = PIEZAS_POR_CAJA.get(material_key, 1)
+            cajas = int(nums[0]) if len(nums) >= 1 else 0
+            sueltas = int(nums[1]) if len(nums) >= 2 else 0
+            cantidad = cajas * pzs + sueltas
+            nota = f"({cajas} caja{'s' if cajas > 1 else ''} × {pzs} pzs + {sueltas} suelta{'s' if sueltas != 1 else ''})"
+        stock = await get_stock_materiales()
+        stock[material_key] = stock.get(material_key, 0) + cantidad
+        await set_stock_materiales(stock)
+        await registrar_movimiento_material("entrada", material_key, cantidad, "bodega", responsable, notas=nota)
+        detalle = f" {nota}" if nota else ""
+        markup = InlineKeyboardMarkup([
+            [InlineKeyboardButton("➕ Otra entrada", callback_data="flujo:otra_entrada"),
+             InlineKeyboardButton("✅ Listo", callback_data="flujo:listo")]
+        ])
+        await update.message.reply_text(
+            f"✅ *Entrada registrada*\n\n"
+            f"{info['emoji']} {info['nombre']}: +{cantidad}{detalle}\n"
+            f"📦 Stock actual: *{stock[material_key]}*",
+            parse_mode="Markdown",
+            reply_markup=markup
+        )
+        return
+
+    # ── Procesar cantidad pendiente de salida (admin usó menú de botones) ───────
+    sp = context.user_data.pop("salida_pendiente_lavado", None)
+    if sp:
+        nums = re.findall(r'\d+', texto)
+        if not nums:
+            context.user_data["salida_pendiente_lavado"] = sp  # restaurar
+            await update.message.reply_text("Escribe solo el número, por ejemplo: _2_", parse_mode="Markdown")
+            return
+        material_key = sp["material_key"]
+        destino = sp["destino"]
+        responsable = update.effective_user.first_name or "Admin"
+        cantidad = int(nums[0])
+        info = MATERIALES[material_key]
+        stock = await get_stock_materiales()
+        actual = stock.get(material_key, 0)
+        if actual < cantidad:
+            await update.message.reply_text(
+                f"⚠️ Stock insuficiente.\n{info['emoji']} *{info['nombre']}* disponibles: *{actual}*",
+                parse_mode="Markdown"
+            )
+            return
+        stock[material_key] = actual - cantidad
+        await set_stock_materiales(stock)
+        await registrar_movimiento_material("salida", material_key, cantidad, destino, responsable)
+        destino_txt = DESTINOS.get(destino, destino)
+        markup = InlineKeyboardMarkup([
+            [InlineKeyboardButton("➖ Otro material", callback_data="flujo:otra_salida"),
+             InlineKeyboardButton("✅ Listo", callback_data="flujo:listo")]
+        ])
+        await update.message.reply_text(
+            f"✅ *Salida registrada*\n\n"
+            f"{info['emoji']} {info['nombre']}: −{cantidad} → {destino_txt}\n"
+            f"📦 Stock actual: *{stock[material_key]}*",
+            parse_mode="Markdown",
+            reply_markup=markup
+        )
+        return
+
     return await handle_text(update, context)
 
 async def handle_photo(update: Update, context: ContextTypes.DEFAULT_TYPE):
