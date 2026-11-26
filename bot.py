@@ -622,9 +622,6 @@ async def cmd_stock_mat(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not await check_allowed(update): return
     msg = await update.message.reply_text("⏳ Revisando stock...")
     stock = await get_stock_materiales()
-    if not stock:
-        await msg.edit_text("⚠️ No hay stock registrado aún. Usa /entrada_mat para agregar material.")
-        return
     lineas = []
     for key, info in MATERIALES.items():
         cant = stock.get(key, 0)
@@ -875,12 +872,6 @@ async def callback_responsable(update: Update, context: ContextTypes.DEFAULT_TYP
     # ── Submenú de grupo (botas/playeras/botes/roma) ─────────────────────────
     if query.data.startswith("ent_grp:"):
         gkey = query.data.split(":", 1)[1]
-        GRUPOS_ENTRADA = {
-            "botas":    {"label": "🥾 Botas",     "keys": ["botas_25","botas_26","botas_27","botas_28"]},
-            "playeras": {"label": "👕 Playeras",   "keys": ["playeras_ch","playeras_m","playeras_g"]},
-            "botes":    {"label": "🧴 Botes",      "keys": ["botes_1l","botes_500ml"]},
-            "roma":     {"label": "🧼 Jabón Roma", "keys": ["jabon_roma_500","jabon_roma_250"]},
-        }
         # Botón regresar → volver al menú principal de materiales
         if gkey == "back":
             keys_en_grupo = {k for g in GRUPOS_ENTRADA.values() for k in g["keys"]}
@@ -1145,15 +1136,27 @@ async def cmd_hoy(update: Update, context: ContextTypes.DEFAULT_TYPE):
         # El corte del día suele tener la información más completa.
         if cortes:
             c = cortes[0]
-            v, t, p, m, o = c.get("ventas",{}), c.get("totales",{}), c.get("pagos",{}), c.get("maquina",{}), c.get("otros",{})
-            veh = sum(int(v.get(k,0) or 0) for k in ["autos","camionetas","pickups","express","fiscalia"])
-            total = float(t.get("total_tickets",0) or 0)
+            # Soporta formato nuevo (ventas_odoo / pagos.efe) y formato viejo (ventas / totales)
+            vo = c.get("ventas_odoo", {})
+            v  = c.get("ventas", {})
+            p  = c.get("pagos", {})
+            m  = c.get("maquina", {})
+            # Vehículos: formato nuevo usa ventas_odoo (suma todos los servicios)
+            if vo:
+                veh = sum(int(x) for x in vo.values() if isinstance(x, (int, float)))
+            else:
+                veh = sum(int(v.get(k,0) or 0) for k in ["autos","camionetas","pickups","express","fiscalia"])
+            # Total cobrado: formato nuevo usa total_cobrado, viejo usa totales.total_tickets
+            total = float(c.get("total_cobrado", 0) or c.get("totales", {}).get("total_tickets", 0) or 0)
             ticket = total / veh if veh else 0
+            # Pagos: formato nuevo usa pagos.efe / pagos.tar, viejo pagos.efectivo / pagos.tarjeta
+            efe = float(p.get("efe", p.get("efectivo", 0)) or 0)
+            tar = float(p.get("tar", p.get("tarjeta", 0)) or 0)
             texto = (f"⚡ *STAR WASH — HOY*\n📅 {hoy}\n\n"
                      f"🚗 Vehículos pagados: *{veh}*\n"
                      f"💰 Venta: *{fmt(total)}*\n"
                      f"🎟 Ticket promedio: *{fmt(ticket)}*\n"
-                     f"💵 Efectivo: {fmt(p.get('efectivo',0))} | 💳 Tarjeta: {fmt(p.get('tarjeta',0))}\n"
+                     f"💵 Efectivo: {fmt(efe)} | 💳 Tarjeta: {fmt(tar)}\n"
                      f"🧾 Máquina: {m.get('total_vendidos',0)}")
         elif actual:
             veh = int(actual.get("vehiculos_pagados",0) or actual.get("num_tickets",0) or 0)
@@ -1343,12 +1346,20 @@ async def cmd_historial(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
     texto = "📋 *ÚLTIMOS CORTES*\n\n"
     for c in cortes:
-        t = c.get("totales", {})
-        dif = t.get("diferencia_din", 0)
-        estado = "✅" if dif == 0 else "⚠️"
-        autos = sum([c.get("ventas", {}).get(k, 0) for k in ["autos", "camionetas", "pickups", "express", "fiscalia"]])
-        texto += f"{estado} *{c.get('fecha','—')}* — {c.get('sesion','—')}\n"
-        texto += f"   🚗 {autos} autos | 💰 {fmt(t.get('total_tickets',0))} | 💸 {fmt(t.get('total_gastos',0))} gastos\n\n"
+        # Soporta formato nuevo (ventas_odoo / pagos) y formato viejo (ventas / totales)
+        total_cobrado = c.get("total_cobrado", 0) or c.get("totales", {}).get("total_tickets", 0)
+        total_gastos  = c.get("total_gastos", 0)  or c.get("totales", {}).get("total_gastos", 0)
+        diferencia    = c.get("diferencia", None)
+        if diferencia is None:
+            diferencia = c.get("totales", {}).get("diferencia_din", 0)
+        estado = "✅" if abs(diferencia) < 1 else ("❌" if diferencia > 0 else "⚠️")
+        # Vehículos: formato nuevo usa ventas_odoo, viejo usa ventas
+        vo = c.get("ventas_odoo", {})
+        autos_nuevo = sum(int(v) for k, v in vo.items() if k != "motos" and isinstance(v, (int, float))) if vo else 0
+        autos_viejo = sum([c.get("ventas", {}).get(k, 0) for k in ["autos", "camionetas", "pickups", "express", "fiscalia"]])
+        autos = autos_nuevo if autos_nuevo > 0 else autos_viejo
+        texto += f"{estado} *{c.get('fecha','—')}* — {c.get('sesion','—') or c.get('responsable','—')}\n"
+        texto += f"   🚗 {autos} autos | 💰 {fmt(total_cobrado)} | 💸 {fmt(total_gastos)} gastos\n\n"
     await msg.edit_text(texto, parse_mode="Markdown")
 
 GRUPOS_ENTRADA = {
@@ -2483,7 +2494,14 @@ async def handle_text(update: Update, context: ContextTypes.DEFAULT_TYPE):
                         'microfibra', 'roma', 'pinol', 'piñol', 'fabuloso', 'cloralex',
                         'cloro', 'papel tork', 'tork', 'fibra', 'scotch', 'bomba',
                         'palo escoba', 'mechudo', 'stock materiales', 'materiales', 'bodega', 'insumos']
-        if any(p in texto_lower for p in palabras_mat):
+        # Evitar falsos positivos cuando la pregunta es financiera/de ventas y la palabra
+        # de material aparece por coincidencia (ej. "botes de efectivo", "ventas en diciembre")
+        palabras_financieras = ['venta', 'ventas', 'ticket', 'cobr', 'efectivo', 'tarjeta',
+                                'historial', 'corte', 'resumen', 'cuanto se', 'cuánto se',
+                                'cuanto vendieron', 'cuánto vendieron', 'total del día',
+                                'factur', 'ingreso', 'gananc', 'diferencia', 'caja']
+        es_pregunta_financiera = any(p in texto_lower for p in palabras_financieras)
+        if any(p in texto_lower for p in palabras_mat) and not es_pregunta_financiera:
             # Si menciona "sacar" o cantidad → procesar salida
             PALABRAS_SALIDA_H = [
                 "sacar","saqué","saque","sacaron","se saco","se sacó","se sacaron",
