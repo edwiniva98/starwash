@@ -373,7 +373,7 @@ const CICLO = ['','P','F','M'];
 const EMPLEADOS_INIT = [
   // Puestos especiales
   {nombre:'TANIA',       puesto:'Cajero',     sueldo:416.67, adeudo:0},
-  {nombre:'GABRIEL',     puesto:'Maquinista', sueldo:425,    adeudo:0},
+  {nombre:'GABRIEL',     puesto:'Maquinista', sueldo:350,    adeudo:0, inactivo:true},
   {nombre:'EDER RAMIREZ HERNANDEZ', puesto:'Encargado', sueldo:400, adeudo:0},
   // Islas
   {nombre:'GERSON',      puesto:'Lavador', sueldo:250, adeudo:0},
@@ -626,7 +626,7 @@ function getSemana() {
 }
 const POSICIONES = ['Isla 1','Isla 2','Isla 3','Isla 4','Isla 5','Isla 6','Afuera','Rines','Lavado a mano','Cajero','Maquinista','Encargado','Otro'];
 const POS_LABEL = {'Isla 1':'Is.1','Isla 2':'Is.2','Isla 3':'Is.3','Isla 4':'Is.4','Isla 5':'Is.5','Isla 6':'Is.6'};
-const POS_EXTRA = ['Cajero','Maquinista','Encargado']; // +$200 automático
+const POS_EXTRA = ['Cajero','Encargado']; // +$200 automático (Maquinista ya tiene sueldo directo $350/día)
 const POS_DEFAULT = {'Cajero':'Cajero','Maquinista':'Maquinista','Encargado':'Encargado'};
 function initEmp(empId) {
   const sem = getSemana();
