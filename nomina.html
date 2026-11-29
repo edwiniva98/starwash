@@ -626,7 +626,8 @@ function getSemana() {
 }
 const POSICIONES = ['Isla 1','Isla 2','Isla 3','Isla 4','Isla 5','Isla 6','Afuera','Rines','Lavado a mano','Cajero','Maquinista','Encargado','Otro'];
 const POS_LABEL = {'Isla 1':'Is.1','Isla 2':'Is.2','Isla 3':'Is.3','Isla 4':'Is.4','Isla 5':'Is.5','Isla 6':'Is.6'};
-const POS_EXTRA = ['Cajero','Encargado']; // +$200 automático (Maquinista ya tiene sueldo directo $350/día)
+const POS_EXTRA = ['Cajero','Encargado']; // +$200 automático
+const POS_EXTRA_MONTO = {'Cajero':200,'Encargado':200,'Maquinista':100}; // extra por posición especial
 const POS_DEFAULT = {'Cajero':'Cajero','Maquinista':'Maquinista','Encargado':'Encargado'};
 function initEmp(empId) {
   const sem = getSemana();
@@ -678,7 +679,7 @@ function calcExtraPos(empId) {
   const emp = S.empleados.find(e=>e.id===empId);
   if(!emp || emp.puesto !== 'Lavador') return 0;
   const d = sem[empId]; if(!d||!d.pos) return 0;
-  return d.pos.reduce((s,p,i) => s + (d.dias[i]==='P' && POS_EXTRA.includes(p) ? 200 : 0), 0);
+  return d.pos.reduce((s,p,i) => s + (d.dias[i]==='P' && POS_EXTRA_MONTO[p] ? POS_EXTRA_MONTO[p] : 0), 0);
 }
 function setPosicion(empId, dIdx, val) {
   const sem = getSemana();
@@ -886,9 +887,9 @@ function calcTotal(emp) {
     if(dia !== 'P' && dia !== 'M') return;
     const mult = dia === 'M' ? 0.5 : 1;
     const pos = d.pos ? d.pos[i] : '';
-    if(emp.puesto === 'Lavador' && POS_EXTRA.includes(pos)) {
+    if(emp.puesto === 'Lavador' && POS_EXTRA_MONTO[pos]) {
       semanal += 250 * mult;
-      extraPos += 200 * mult;
+      extraPos += POS_EXTRA_MONTO[pos] * mult;
     } else {
       semanal += emp.sueldo * mult;
     }
