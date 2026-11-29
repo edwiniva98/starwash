@@ -928,7 +928,7 @@ function renderNom() {
       <div class="nom-grid">
         <div class="ni"><div class="ni-l">Días</div><div class="ni-v">${dias}</div></div>
         <div class="ni"><div class="ni-l">Semanal</div><div class="ni-v">$${fmt(semanal)}</div></div>
-        <div class="ni"><div class="ni-l">Extra${extraPos>0?' (+$'+fmt(extraPos)+' puesto)':''}</div><div class="ni-v verde"><input type="number" inputmode="decimal" placeholder="0" value="${extraManual||''}" onchange="setExtra('${emp.id}',this.value)" onfocus="this.select()"></div></div>
+        <div class="ni"><div class="ni-l">Extra${extraPos>0?' (+$'+fmt(extraPos)+' puesto)':''}</div><div class="ni-v verde"><input type="number" inputmode="decimal" placeholder="0" value="${extraManual||''}" oninput="setExtra('${emp.id}',this.value)" onfocus="this.select()"></div></div>
         <div class="ni"><div class="ni-l">Adelanto</div><div class="ni-v rojo"><input type="number" inputmode="decimal" placeholder="0" value="${adelanto||''}" onchange="setAdelanto('${emp.id}',this.value)" onfocus="this.select()"></div></div>
         ${saldoPrest>0?`<div class="ni"><div class="ni-l">Saldo préstamo</div><div class="ni-v rojo">$${fmt(saldoPrest)}</div></div>`:''}
         ${saldoPrest>0?`<div class="ni"><div class="ni-l">Abono esta semana</div><div class="ni-v rojo"><input type="number" inputmode="decimal" placeholder="0" value="${abonoPrest||''}" onchange="setAbono('${emp.id}',this.value)" onfocus="this.select()"></div></div>`:''}
@@ -947,7 +947,7 @@ function setExtra(empId, val) {
   const sem = getSemana();
   if(!sem[empId]) sem[empId] = {dias:['','','','','','',''],extra:0,adelanto:0,abono:0,pagado:false};
   sem[empId].extra = parseFloat(val)||0;
-  guardar(); actualizarTotalNom(empId);
+  guardar(); renderNom();
 }
 function setAdelanto(empId, val) {
   const sem = getSemana();
