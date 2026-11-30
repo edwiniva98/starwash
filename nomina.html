@@ -111,23 +111,30 @@ body{font-family:'Inter',sans-serif;background:var(--bg);color:var(--txt);font-s
 .stat.rojo .stat-v{color:var(--rojo)}
 
 /* Nómina rows */
-.nom-row{padding:12px 14px;border-bottom:1px solid var(--border)}
-.nom-row:last-child{border-bottom:none}
-.nom-top{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px}
-.nom-nombre{font-weight:700;font-size:14px}
-.nom-puesto{font-size:11px;color:var(--txt3);margin-left:6px}
-.nom-total{font-size:19px;font-weight:800;color:var(--verde);font-variant-numeric:tabular-nums}
-.nom-grid{display:grid;grid-template-columns:1fr 1fr;gap:5px}
-.ni{background:var(--surface2);border-radius:8px;padding:7px 10px}
-.ni-l{font-size:10px;color:var(--txt3);font-weight:600;text-transform:uppercase;letter-spacing:.4px}
-.ni-v{font-size:13px;font-weight:700;color:var(--txt);font-variant-numeric:tabular-nums;margin-top:1px}
-.ni-v.rojo{color:var(--rojo)}
-.ni-v.verde{color:var(--verde)}
-.ni input{width:100%;border:none;background:none;font-size:13px;font-weight:700;color:var(--azul);font-family:inherit;padding:0;min-width:0}
-.ni input:focus{outline:none}
-.pagado-btn{margin-top:8px;width:100%;padding:8px;border-radius:8px;border:1.5px solid var(--verde-mid);background:none;color:var(--verde);font-weight:700;font-size:13px;cursor:pointer;font-family:inherit}
-.pagado-btn.on{background:var(--verde);color:#fff;border-color:var(--verde)}
-.pagado-btn:active{opacity:.8}
+/* ── TABLA NÓMINA ─────────────────────────────────────────────── */
+.nom-tabla{width:100%;border-collapse:collapse;font-size:12px}
+.nom-tabla thead th{background:var(--verde);color:#fff;padding:7px 6px;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;white-space:nowrap;position:sticky;top:0;z-index:2}
+.nom-tabla thead th:first-child{text-align:left;padding-left:10px;border-radius:8px 0 0 0}
+.nom-tabla thead th:last-child{border-radius:0 8px 0 0}
+.nom-tabla tbody tr{border-bottom:1px solid var(--border);transition:background .15s}
+.nom-tabla tbody tr:hover{background:var(--surface2)}
+.nom-tabla tbody tr.nom-tr-pagado{background:var(--verde-light)}
+.nom-tabla tbody tr.nom-tr-pagado:hover{background:#d4eddf}
+.nom-tabla td{padding:6px 6px;vertical-align:middle;text-align:center;font-variant-numeric:tabular-nums}
+.nom-tabla td:first-child{text-align:left;padding-left:10px}
+.nom-tabla td:last-child{padding-right:6px}
+.nom-td-nombre{font-weight:700;font-size:13px;white-space:nowrap}
+.nom-td-puesto{font-size:10px;color:var(--txt3);display:block}
+.nom-td-total{font-weight:800;font-size:14px;color:var(--verde);font-variant-numeric:tabular-nums}
+.nom-td-saldo{color:var(--amarillo);font-weight:700;font-size:11px}
+.nom-td-rojo{color:var(--rojo);font-weight:700}
+.nom-inp{width:62px;border:1px solid var(--border);border-radius:6px;background:var(--surface2);font-size:12px;font-weight:700;color:var(--azul);font-family:inherit;padding:3px 5px;text-align:center;font-variant-numeric:tabular-nums}
+.nom-inp:focus{outline:none;border-color:var(--azul);background:var(--surface)}
+.nom-chk{width:28px;height:28px;border-radius:50%;border:2px solid var(--verde-mid);background:none;cursor:pointer;font-size:14px;display:flex;align-items:center;justify-content:center;margin:auto;transition:all .15s;color:transparent}
+.nom-chk.on{background:var(--verde);border-color:var(--verde);color:#fff}
+.nom-chk:active{transform:scale(.92)}
+/* mantener compat con cosas que usen clases viejas */
+.pagado-btn{display:none}
 
 /* Préstamos */
 .prest-row{padding:12px 14px;border-bottom:1px solid var(--border)}
@@ -930,37 +937,79 @@ function esSemCerrada(semKey) {
 function renderNom() {
   const sem = getSemana();
   const cerrada = esSemCerrada();
-  let html = ''; let globalTotal = 0;
   const empsOrden = [...S.empleados].filter(e=>!e.inactivo).sort((a,b)=>a.nombre.localeCompare(b.nombre,'es'));
+  if(!empsOrden.length) {
+    document.getElementById('nom-list').innerHTML = '<div class="empty"><div class="empty-ico">💵</div><div class="empty-txt">Sin empleados</div></div>';
+    document.getElementById('nom-total-global').textContent = '$0';
+    return;
+  }
+  const ro = cerrada ? ' readonly disabled' : '';
+  const roStyle = cerrada ? ' style="pointer-events:none;opacity:.6"' : '';
+  let globalTotal = 0, totalPagado = 0;
+
+  let filas = '';
   empsOrden.forEach(emp=>{
     const {dias,semanal,extra,extraManual,extraPos,adelanto,abonoPrest,descPrest,saldoPrest,total} = calcTotal(emp);
-    globalTotal += Math.max(0,total);
+    const t = Math.max(0,total);
+    globalTotal += t;
     const datos = sem[emp.id]||{pagado:false};
-    const ro = cerrada ? ' readonly disabled style="pointer-events:none;opacity:.7"' : '';
-    html += `<div class="nom-row${cerrada&&datos.pagado?' nom-row-pagado':''}">
-      <div class="nom-top">
-        <div><span class="nom-nombre">${emp.nombre}</span><span class="nom-puesto">${emp.puesto}</span></div>
-        <span class="nom-total">$${fmt(Math.max(0,total))}</span>
-      </div>
-      <div class="nom-grid">
-        <div class="ni"><div class="ni-l">Días</div><div class="ni-v">${dias}</div></div>
-        <div class="ni"><div class="ni-l">Semanal</div><div class="ni-v">$${fmt(semanal)}</div></div>
-        <div class="ni"><div class="ni-l">Extra${extraPos>0?' (+$'+fmt(extraPos)+' puesto)':''}</div><div class="ni-v verde"><input type="number" inputmode="decimal" placeholder="0" value="${extraManual||''}" oninput="setExtra('${emp.id}',this.value)" onfocus="this.select()"${ro}></div></div>
-        <div class="ni"><div class="ni-l">Adelanto</div><div class="ni-v rojo"><input type="number" inputmode="decimal" placeholder="0" value="${adelanto||''}" onchange="setAdelanto('${emp.id}',this.value)" onfocus="this.select()"${ro}></div></div>
-        ${saldoPrest>0?`<div class="ni"><div class="ni-l">Saldo préstamo</div><div class="ni-v rojo">$${fmt(saldoPrest)}</div></div>`:''}
-        ${saldoPrest>0?`<div class="ni"><div class="ni-l">Abono esta semana</div><div class="ni-v rojo"><input type="number" inputmode="decimal" placeholder="0" value="${abonoPrest||''}" onchange="setAbono('${emp.id}',this.value)" onfocus="this.select()"${ro}></div></div>`:''}
-        ${saldoPrest>0?`<div class="ni"><div class="ni-l">Saldo después</div><div class="ni-v rojo" id="saldo-despues-${emp.id}">$${fmt(Math.max(0,saldoPrest-descPrest))}</div></div>`:''}
-        ${(()=>{ const notas=sem[emp.id]&&sem[emp.id].notas; const DIASN=['Lun','Mar','Mié','Jue','Vie','Sáb','Dom']; if(!notas) return ''; const ns=notas.map((n,i)=>n?`${DIASN[i]}: ${n}`:'').filter(Boolean); return ns.length?`<div class="ni" style="grid-column:1/-1"><div class="ni-l">Otro</div><div class="ni-v" style="font-size:12px;color:var(--txt2)">${ns.join(' · ')}</div></div>`:''; })()}
-      </div>
-      ${cerrada
-        ? `<div style="text-align:center;font-size:12px;color:var(--txt3);padding:8px 0">${datos.pagado?'✓ Pagado':'— No cobró —'}</div>`
-        : `<button class="pagado-btn${datos.pagado?' on':''}" onclick="togglePagado('${emp.id}')">${datos.pagado?'✓ Pagado':'Marcar pagado'}</button>`
-      }
-    </div>`;
+    if(datos.pagado) totalPagado += t;
+
+    const adeudoAntes = saldoPrest + descPrest; // saldo antes de aplicar abono esta semana
+    const saldoDespues = Math.max(0, saldoPrest - descPrest);
+
+    filas += `<tr class="${datos.pagado?'nom-tr-pagado':''}">
+      <td>
+        <span class="nom-td-nombre">${emp.nombre}</span>
+        <span class="nom-td-puesto">${emp.puesto}</span>
+      </td>
+      <td style="font-weight:700">${dias}</td>
+      <td class="nom-td-saldo">${adeudoAntes>0?'$'+fmt(adeudoAntes):'—'}</td>
+      <td>${adeudoAntes>0?`<input class="nom-inp" type="number" inputmode="decimal" placeholder="0" value="${abonoPrest||''}" onchange="setAbono('${emp.id}',this.value)" onfocus="this.select()"${ro}>`:'—'}</td>
+      <td class="${saldoDespues>0?'nom-td-rojo':''}" style="${saldoDespues===0&&adeudoAntes>0?'color:var(--verde);font-weight:700':''}">
+        ${adeudoAntes>0?(saldoDespues>0?'$'+fmt(saldoDespues):'✓ Liq.'):'—'}
+      </td>
+      <td><input class="nom-inp" type="number" inputmode="decimal" placeholder="0" value="${extraManual||''}" oninput="setExtra('${emp.id}',this.value)" onfocus="this.select()"${ro}>${extraPos>0?`<div style="font-size:9px;color:var(--verde);margin-top:1px">+$${fmt(extraPos)} auto</div>`:''}</td>
+      <td><input class="nom-inp" type="number" inputmode="decimal" placeholder="0" value="${adelanto||''}" onchange="setAdelanto('${emp.id}',this.value)" onfocus="this.select()"${ro}></td>
+      <td style="font-weight:700">$${fmt(semanal)}</td>
+      <td class="nom-td-total">$${fmt(t)}</td>
+      <td>
+        ${cerrada
+          ? `<span style="font-size:13px;${datos.pagado?'color:var(--verde);font-weight:900':'color:var(--txt3)'}">${datos.pagado?'✓':'—'}</span>`
+          : `<button class="nom-chk${datos.pagado?' on':''}" onclick="togglePagado('${emp.id}')" title="${datos.pagado?'Pagado — clic para desmarcar':'Marcar pagado'}">✓</button>`
+        }
+      </td>
+    </tr>`;
   });
-  document.getElementById('nom-list').innerHTML = html || '<div class="empty"><div class="empty-ico">💵</div><div class="empty-txt">Sin empleados</div></div>';
+
+  // Fila de totales
+  filas += `<tr style="border-top:2px solid var(--verde);background:var(--surface2)">
+    <td colspan="8" style="text-align:right;font-size:11px;font-weight:700;color:var(--txt3);padding-right:8px">TOTAL NÓMINA</td>
+    <td class="nom-td-total">$${fmt(globalTotal)}</td>
+    <td style="font-size:10px;font-weight:700;color:var(--verde);white-space:nowrap">$${fmt(totalPagado)}<br><span style="font-weight:400;color:var(--txt3)">pagado</span></td>
+  </tr>`;
+
+  const tabla = `<div style="overflow-x:auto">
+    <table class="nom-tabla">
+      <thead><tr>
+        <th>Empleado</th>
+        <th>Días</th>
+        <th>Adeudo</th>
+        <th>Abono</th>
+        <th>Saldo</th>
+        <th>Extra</th>
+        <th>Adelanto</th>
+        <th>Semanal</th>
+        <th>Total</th>
+        <th>✓</th>
+      </tr></thead>
+      <tbody>${filas}</tbody>
+    </table>
+  </div>`;
+
+  document.getElementById('nom-list').innerHTML = tabla;
   document.getElementById('nom-total-global').textContent = '$'+fmt(globalTotal);
-  // Mostrar estado de semana cerrada
+
   const banner = document.getElementById('nom-cerrada-banner');
   const btnCerrar = document.getElementById('btn-cerrar-semana');
   if(banner) banner.hidden = !cerrada;
