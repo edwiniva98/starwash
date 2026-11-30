@@ -1509,31 +1509,97 @@ function abrirImpresionAsisSemana() {
 }
 function abrirImpresionNom() {
   const sem = getSemana();
-  let grandTotal = 0;
+  let totalNomina = 0, totalPagado = 0;
   const emps = [...S.empleados].filter(e=>!e.inactivo).sort((a,b)=>a.nombre.localeCompare(b.nombre,'es'));
-  let html = `<table class="print-table"><thead><tr>
-    <th>Nombre</th><th>Días</th><th>Semanal</th><th>Abono préstamo</th><th>Saldo préstamo</th><th>Adelanto</th><th>Extra</th><th>Total</th><th>Firma</th>
-  </tr></thead><tbody>`;
+
+  // Estilos específicos de impresión de nómina
+  const estilos = `
+    <style>
+      body{font-family:'Arial',sans-serif;color:#111;margin:0;padding:0}
+      .nom-header{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:3px solid #0f7a45;padding-bottom:6px;margin-bottom:10px}
+      .nom-titulo{font-size:18px;font-weight:800;color:#0f7a45}
+      .nom-sub{font-size:11px;color:#555;margin-top:2px}
+      .nom-semana{font-size:12px;font-weight:700;text-align:right;color:#333}
+      table{width:100%;border-collapse:collapse;font-size:10px}
+      th{background:#0f7a45;color:#fff;padding:5px 6px;text-align:center;font-weight:700;font-size:9px;text-transform:uppercase;letter-spacing:.3px}
+      th:first-child{text-align:left}
+      td{padding:5px 6px;border-bottom:1px solid #ddd;vertical-align:middle;text-align:center}
+      td:first-child{text-align:left;font-weight:600}
+      td.money{font-weight:700;color:#0f7a45}
+      td.deuda{color:#c0392b}
+      td.saldo-prest{color:#e17c00;font-weight:600}
+      tr.pagado{background:#f0fbf5}
+      tr.no-pagado td{color:#888}
+      tr.no-pagado td:first-child{color:#555}
+      .check-col{font-size:14px;color:#0f7a45;font-weight:900}
+      .totales-box{margin-top:10px;display:flex;justify-content:flex-end;gap:16px}
+      .tot-bloque{background:#f5f5f5;border-radius:6px;padding:8px 14px;text-align:right;border:1px solid #ddd}
+      .tot-bloque.pagado{background:#e6f4ed;border-color:#0f7a45}
+      .tot-label{font-size:9px;text-transform:uppercase;color:#666;font-weight:700;letter-spacing:.5px}
+      .tot-monto{font-size:16px;font-weight:900;color:#0f7a45;margin-top:1px}
+      .tot-bloque:not(.pagado) .tot-monto{color:#333}
+      .firma-line{display:inline-block;width:60px;border-bottom:1px solid #aaa;margin-left:4px}
+      @media print{@page{size:letter landscape;margin:8mm}body{margin:0}}
+    </style>`;
+
+  let filas = '';
   emps.forEach(emp=>{
     const {dias,semanal,extra,adelanto,descPrest,saldoPrest,total} = calcTotal(emp);
-    grandTotal += Math.max(0,total);
     const datos = sem[emp.id]||{pagado:false};
-    html += `<tr>
-      <td>${emp.nombre}${datos.pagado?' ✓':''}</td>
-      <td style="text-align:center">${dias}</td>
-      <td>$${fmt(semanal)}</td>
-      <td>${descPrest>0?'-$'+fmt(descPrest):''}</td>
-      <td>${saldoPrest>0?'$'+fmt(saldoPrest):''}</td>
-      <td>${adelanto>0?'$'+fmt(adelanto):''}</td>
-      <td>${extra>0?'$'+fmt(extra):''}</td>
-      <td style="font-weight:700;color:#0f7a45">$${fmt(Math.max(0,total))}</td>
-      <td style="min-width:80px"></td>
+    const t = Math.max(0,total);
+    totalNomina += t;
+    if(datos.pagado) totalPagado += t;
+    const trClass = datos.pagado ? 'pagado' : 'no-pagado';
+    // Adeudo antes del abono de esta semana
+    const adeudoAntes = saldoPrest + descPrest;
+    filas += `<tr class="${trClass}">
+      <td>${datos.pagado?'<span class="check-col">✓</span> ':'<span style="display:inline-block;width:16px"></span>'} ${emp.nombre}</td>
+      <td>${dias}</td>
+      <td class="saldo-prest">${adeudoAntes>0?'$'+fmt(adeudoAntes):''}</td>
+      <td class="deuda">${descPrest>0?'-$'+fmt(descPrest):''}</td>
+      <td class="saldo-prest">${saldoPrest>0?'$'+fmt(saldoPrest):'<span style="color:#0f7a45;font-size:9px">✓ Liq.</span>'}</td>
+      <td>${adelanto>0?'<span style="color:#c0392b">-$'+fmt(adelanto)+'</span>':''}</td>
+      <td>${extra>0?'<span style="color:#1a6e3c">+$'+fmt(extra)+'</span>':''}</td>
+      <td class="money">$${fmt(semanal)}</td>
+      <td class="money" style="font-size:12px">$${fmt(t)}</td>
+      <td><span class="firma-line"></span></td>
     </tr>`;
   });
-  html += `</tbody></table>`;
-  html += `<div style="margin-top:14px;text-align:right;font-size:14px;font-weight:700;padding:10px 8px;background:#f0f0f0;border-radius:6px">
-    Total a pagar: <span style="color:#0f7a45;font-size:17px">$${fmt(grandTotal)}</span>
-  </div>`;
+
+  const html = `${estilos}
+    <div class="nom-header">
+      <div>
+        <div class="nom-titulo">⭐ Star Wash — Nómina semanal</div>
+        <div class="nom-sub">Semana del ${semStr(S.semAct)}</div>
+      </div>
+      <div class="nom-semana">Fecha de pago: ${new Date().toLocaleDateString('es-MX',{day:'2-digit',month:'long',year:'numeric'})}</div>
+    </div>
+    <table>
+      <thead><tr>
+        <th style="width:130px">Nombre</th>
+        <th style="width:28px">Días</th>
+        <th>Adeudo anterior</th>
+        <th>Abono</th>
+        <th>Nuevo saldo</th>
+        <th>Adelanto</th>
+        <th>Extra</th>
+        <th>Semanal</th>
+        <th>Total a pagar</th>
+        <th style="width:70px">Firma</th>
+      </tr></thead>
+      <tbody>${filas}</tbody>
+    </table>
+    <div class="totales-box">
+      <div class="tot-bloque">
+        <div class="tot-label">Total nómina</div>
+        <div class="tot-monto">$${fmt(totalNomina)}</div>
+      </div>
+      <div class="tot-bloque pagado">
+        <div class="tot-label">✓ Total pagado</div>
+        <div class="tot-monto">$${fmt(totalPagado)}</div>
+      </div>
+    </div>`;
+
   document.getElementById('print-modal-title').textContent = 'Nómina semanal';
   document.getElementById('print-body').innerHTML = html;
   document.getElementById('modal-print').hidden = false;
