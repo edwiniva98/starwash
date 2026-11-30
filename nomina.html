@@ -248,6 +248,7 @@ body{font-family:'Inter',sans-serif;background:var(--bg);color:var(--txt);font-s
     <button class="htab on" onclick="irTab('asis',this)"><span class="ico">📋</span>Asistencia</button>
     <button class="htab" onclick="irTab('nom',this)"><span class="ico">💵</span>Nómina</button>
     <button class="htab" onclick="irTab('prest',this)"><span class="ico">📊</span>Préstamos</button>
+    <button class="htab" onclick="irTab('hist',this)"><span class="ico">📂</span>Historial</button>
     <button class="htab" onclick="irTab('emps',this)"><span class="ico">👥</span>Equipo</button>
   </div>
 </div>
@@ -273,7 +274,11 @@ body{font-family:'Inter',sans-serif;background:var(--bg);color:var(--txt);font-s
     <span class="total-bar-lbl">Total a pagar</span>
     <span class="total-bar-val" id="nom-total-global">$0</span>
   </div>
-  <button class="print-btn" style="border-radius:10px;padding:10px 14px;font-size:13px;display:flex;align-items:center;gap:6px;justify-content:center" onclick="abrirImpresionNom()">🖨 Imprimir nómina</button>
+  <div style="display:flex;gap:8px;flex-wrap:wrap">
+    <button class="print-btn" style="flex:1;border-radius:10px;padding:10px 14px;font-size:13px;display:flex;align-items:center;gap:6px;justify-content:center" onclick="abrirImpresionNom()">🖨 Imprimir nómina</button>
+    <button id="btn-cerrar-semana" style="flex:1;border-radius:10px;padding:10px 14px;font-size:13px;font-weight:700;display:flex;align-items:center;gap:6px;justify-content:center;background:#0f7a45;color:#fff;border:none;cursor:pointer" onclick="pedirCierreSemana()">🔒 Cerrar semana</button>
+  </div>
+  <div id="nom-cerrada-banner" hidden style="background:#e6f4ed;border:1px solid #0f7a45;border-radius:10px;padding:10px 14px;font-size:13px;color:#0f7a45;font-weight:600;display:flex;align-items:center;gap:8px">🔒 Semana cerrada — solo lectura</div>
   <div class="card" id="nom-list"></div>
 </div>
 
@@ -281,6 +286,11 @@ body{font-family:'Inter',sans-serif;background:var(--bg);color:var(--txt);font-s
 <div class="view" id="v-prest">
   <div class="card" id="prest-list"></div>
   <button class="fab" id="fab-prest" onclick="abrirModalPrest()" style="display:none">＋ Préstamo</button>
+</div>
+
+<!-- HISTORIAL -->
+<div class="view" id="v-hist">
+  <div id="hist-list" style="padding:0 0 80px"></div>
 </div>
 
 <!-- EQUIPO -->
@@ -425,7 +435,7 @@ const DOC = db.collection('nomina').doc('estado');
 const EMP_COL = db.collection('nomina_empleados');
 
 // ── ESTADO ───────────────────────────────────────────────────────
-let S = { empleados:[], semanas:{}, prestamos:[], semAct:'' };
+let S = { empleados:[], semanas:{}, prestamos:[], semAct:'', historial:[], semanasCerradas:{} };
 let empEditIdx = null;
 let _guardandoTimer = null;
 
@@ -452,6 +462,8 @@ async function cargar() {
       S.semanas = data.semanas || {};
       S.prestamos = data.prestamos || [];
       S.semAct = data.semAct || semLunes(new Date());
+      S.historial = data.historial || [];
+      S.semanasCerradas = data.semanasCerradas || {};
       // Empleados extra guardados en Firestore (los que se agregan desde la app)
       const extras = data.empleadosExtra || [];
       // Deduplicar por ID por si quedaron duplicados de versiones anteriores
@@ -564,7 +576,7 @@ function _buildPayload() {
       sueldosEditados[e.id] = {sueldo: e.sueldo, adeudo: e.adeudo};
     }
   });
-  return { semanas: S.semanas, prestamos: S.prestamos, semAct: S.semAct, inactivosIds, empleadosExtra, sueldosEditados };
+  return { semanas: S.semanas, prestamos: S.prestamos, semAct: S.semAct, inactivosIds, empleadosExtra, sueldosEditados, historial: S.historial||[], semanasCerradas: S.semanasCerradas||{} };
 }
 
 async function guardarInmediato() {
@@ -912,15 +924,20 @@ function puestoClass(p) {
   if(p==='Encargado') return 'pb-encargado';
   return 'pb-lavador';
 }
+function esSemCerrada(semKey) {
+  return !!(S.semanasCerradas && S.semanasCerradas[semKey||S.semAct]);
+}
 function renderNom() {
   const sem = getSemana();
+  const cerrada = esSemCerrada();
   let html = ''; let globalTotal = 0;
   const empsOrden = [...S.empleados].filter(e=>!e.inactivo).sort((a,b)=>a.nombre.localeCompare(b.nombre,'es'));
   empsOrden.forEach(emp=>{
     const {dias,semanal,extra,extraManual,extraPos,adelanto,abonoPrest,descPrest,saldoPrest,total} = calcTotal(emp);
     globalTotal += Math.max(0,total);
     const datos = sem[emp.id]||{pagado:false};
-    html += `<div class="nom-row">
+    const ro = cerrada ? ' readonly disabled style="pointer-events:none;opacity:.7"' : '';
+    html += `<div class="nom-row${cerrada&&datos.pagado?' nom-row-pagado':''}">
       <div class="nom-top">
         <div><span class="nom-nombre">${emp.nombre}</span><span class="nom-puesto">${emp.puesto}</span></div>
         <span class="nom-total">$${fmt(Math.max(0,total))}</span>
@@ -928,20 +945,26 @@ function renderNom() {
       <div class="nom-grid">
         <div class="ni"><div class="ni-l">Días</div><div class="ni-v">${dias}</div></div>
         <div class="ni"><div class="ni-l">Semanal</div><div class="ni-v">$${fmt(semanal)}</div></div>
-        <div class="ni"><div class="ni-l">Extra${extraPos>0?' (+$'+fmt(extraPos)+' puesto)':''}</div><div class="ni-v verde"><input type="number" inputmode="decimal" placeholder="0" value="${extraManual||''}" oninput="setExtra('${emp.id}',this.value)" onfocus="this.select()"></div></div>
-        <div class="ni"><div class="ni-l">Adelanto</div><div class="ni-v rojo"><input type="number" inputmode="decimal" placeholder="0" value="${adelanto||''}" onchange="setAdelanto('${emp.id}',this.value)" onfocus="this.select()"></div></div>
+        <div class="ni"><div class="ni-l">Extra${extraPos>0?' (+$'+fmt(extraPos)+' puesto)':''}</div><div class="ni-v verde"><input type="number" inputmode="decimal" placeholder="0" value="${extraManual||''}" oninput="setExtra('${emp.id}',this.value)" onfocus="this.select()"${ro}></div></div>
+        <div class="ni"><div class="ni-l">Adelanto</div><div class="ni-v rojo"><input type="number" inputmode="decimal" placeholder="0" value="${adelanto||''}" onchange="setAdelanto('${emp.id}',this.value)" onfocus="this.select()"${ro}></div></div>
         ${saldoPrest>0?`<div class="ni"><div class="ni-l">Saldo préstamo</div><div class="ni-v rojo">$${fmt(saldoPrest)}</div></div>`:''}
-        ${saldoPrest>0?`<div class="ni"><div class="ni-l">Abono esta semana</div><div class="ni-v rojo"><input type="number" inputmode="decimal" placeholder="0" value="${abonoPrest||''}" onchange="setAbono('${emp.id}',this.value)" onfocus="this.select()"></div></div>`:''}
+        ${saldoPrest>0?`<div class="ni"><div class="ni-l">Abono esta semana</div><div class="ni-v rojo"><input type="number" inputmode="decimal" placeholder="0" value="${abonoPrest||''}" onchange="setAbono('${emp.id}',this.value)" onfocus="this.select()"${ro}></div></div>`:''}
         ${saldoPrest>0?`<div class="ni"><div class="ni-l">Saldo después</div><div class="ni-v rojo" id="saldo-despues-${emp.id}">$${fmt(Math.max(0,saldoPrest-descPrest))}</div></div>`:''}
         ${(()=>{ const notas=sem[emp.id]&&sem[emp.id].notas; const DIASN=['Lun','Mar','Mié','Jue','Vie','Sáb','Dom']; if(!notas) return ''; const ns=notas.map((n,i)=>n?`${DIASN[i]}: ${n}`:'').filter(Boolean); return ns.length?`<div class="ni" style="grid-column:1/-1"><div class="ni-l">Otro</div><div class="ni-v" style="font-size:12px;color:var(--txt2)">${ns.join(' · ')}</div></div>`:''; })()}
       </div>
-      <button class="pagado-btn${datos.pagado?' on':''}" onclick="togglePagado('${emp.id}')">
-        ${datos.pagado?'✓ Pagado':'Marcar pagado'}
-      </button>
+      ${cerrada
+        ? `<div style="text-align:center;font-size:12px;color:var(--txt3);padding:8px 0">${datos.pagado?'✓ Pagado':'— No cobró —'}</div>`
+        : `<button class="pagado-btn${datos.pagado?' on':''}" onclick="togglePagado('${emp.id}')">${datos.pagado?'✓ Pagado':'Marcar pagado'}</button>`
+      }
     </div>`;
   });
   document.getElementById('nom-list').innerHTML = html || '<div class="empty"><div class="empty-ico">💵</div><div class="empty-txt">Sin empleados</div></div>';
   document.getElementById('nom-total-global').textContent = '$'+fmt(globalTotal);
+  // Mostrar estado de semana cerrada
+  const banner = document.getElementById('nom-cerrada-banner');
+  const btnCerrar = document.getElementById('btn-cerrar-semana');
+  if(banner) banner.hidden = !cerrada;
+  if(btnCerrar) btnCerrar.hidden = cerrada;
 }
 function setExtra(empId, val) {
   const sem = getSemana();
@@ -1225,6 +1248,8 @@ function confirmarPin() {
     borrarPrest();
   } else if(pinAccion === 'borrar-prest-emp') {
     borrarPrestEmp();
+  } else if(pinAccion === 'cerrar-semana') {
+    ejecutarCierreSemana();
   }
   pinAccion = null;
 }
@@ -1265,7 +1290,7 @@ function eliminarEmp() {
 }
 
 // ── TABS ──────────────────────────────────────────────────────────
-const TABS = {asis:'v-asis',nom:'v-nom',prest:'v-prest',emps:'v-emps'};
+const TABS = {asis:'v-asis',nom:'v-nom',prest:'v-prest',hist:'v-hist',emps:'v-emps'};
 let tabAct = 'asis';
 function irTab(tab, btn) {
   tabAct = tab;
@@ -1277,6 +1302,7 @@ function irTab(tab, btn) {
   document.getElementById('fab-emp').style.display = tab==='emps'?'flex':'none';
   if(tab==='nom') renderNom();
   if(tab==='prest') renderPrest();
+  if(tab==='hist') renderHistorial();
   if(tab==='emps') renderEmps();
 }
 
@@ -1290,11 +1316,111 @@ function reactivarEmpleado(id) {
   pedirPin('reactivar', '✅ Reactivar empleado', 'Ingresa la contraseña para reactivar a este empleado en nómina y asistencia.');
 }
 
+// ── CIERRE SEMANAL ────────────────────────────────────────────────
+function pedirCierreSemana() {
+  pedirPin('cerrar-semana','🔒 Cerrar semana','Ingresa la contraseña para cerrar y bloquear esta semana. No se podrá editar después.');
+}
+function ejecutarCierreSemana() {
+  const semKey = S.semAct;
+  if(esSemCerrada(semKey)) return;
+  const sem = getSemana();
+  const empsActivos = [...S.empleados].filter(e=>!e.inactivo);
+  // Guardar snapshot en historial
+  const snapshot = {
+    semana: semKey,
+    semanaStr: semStr(semKey),
+    fechaCierre: new Date().toLocaleDateString('es-MX',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}),
+    empleados: empsActivos.map(emp=>{
+      const {dias,semanal,extra,adelanto,descPrest,saldoPrest,total} = calcTotal(emp);
+      const datos = sem[emp.id]||{};
+      return {
+        id: emp.id,
+        nombre: emp.nombre,
+        puesto: emp.puesto,
+        dias,
+        semanal,
+        extra,
+        adelanto,
+        abono: parseFloat(datos.abono)||0,
+        saldoAntes: saldoPrest + (parseFloat(datos.abono)||0),
+        saldoDespues: Math.max(0, saldoPrest - descPrest),
+        total: Math.max(0,total),
+        pagado: datos.pagado||false,
+      };
+    })
+  };
+  if(!S.historial) S.historial = [];
+  // Evitar duplicados
+  S.historial = S.historial.filter(h=>h.semana!==semKey);
+  S.historial.unshift(snapshot);
+  // Marcar semana como cerrada
+  if(!S.semanasCerradas) S.semanasCerradas = {};
+  S.semanasCerradas[semKey] = true;
+  guardarInmediato();
+  renderNom();
+}
+
+// ── HISTORIAL ─────────────────────────────────────────────────────
+function renderHistorial() {
+  const hist = (S.historial||[]).slice().sort((a,b)=>b.semana.localeCompare(a.semana));
+  if(!hist.length) {
+    document.getElementById('hist-list').innerHTML = `<div class="empty" style="padding:40px 0"><div class="empty-ico">📂</div><div class="empty-txt">Sin semanas cerradas aún</div></div>`;
+    return;
+  }
+  let html = '';
+  hist.forEach(snap=>{
+    const totalPagado = snap.empleados.filter(e=>e.pagado).reduce((s,e)=>s+e.total,0);
+    const totalAbonos = snap.empleados.reduce((s,e)=>s+(e.abono||0),0);
+    const pagaron = snap.empleados.filter(e=>e.pagado).length;
+    const noPagaron = snap.empleados.filter(e=>!e.pagado&&e.dias>0).length;
+    html += `<div class="card" style="margin-bottom:12px">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:8px">
+        <div>
+          <div style="font-weight:700;font-size:15px">📅 ${snap.semanaStr}</div>
+          <div style="font-size:11px;color:var(--txt3)">Cerrada el ${snap.fechaCierre}</div>
+        </div>
+        <div style="text-align:right">
+          <div style="font-weight:700;color:var(--verde);font-size:15px">$${fmt(totalPagado)}</div>
+          <div style="font-size:11px;color:var(--txt3)">pagado</div>
+        </div>
+      </div>
+      <div style="display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap">
+        <span style="background:var(--verde-light);color:var(--verde);font-size:12px;font-weight:600;padding:3px 8px;border-radius:6px">✓ ${pagaron} cobró</span>
+        ${noPagaron?`<span style="background:var(--rojo-light);color:var(--rojo);font-size:12px;font-weight:600;padding:3px 8px;border-radius:6px">✗ ${noPagaron} no cobró</span>`:''}
+        ${totalAbonos>0?`<span style="background:var(--amarillo-light);color:var(--amarillo);font-size:12px;font-weight:600;padding:3px 8px;border-radius:6px">💳 Abonos: $${fmt(totalAbonos)}</span>`:''}
+      </div>
+      <table style="width:100%;border-collapse:collapse;font-size:12px">
+        <thead><tr style="background:var(--surface2)">
+          <th style="text-align:left;padding:4px 6px;font-weight:600">Nombre</th>
+          <th style="padding:4px 6px;font-weight:600">Días</th>
+          <th style="padding:4px 6px;font-weight:600">Total</th>
+          <th style="padding:4px 6px;font-weight:600">Abono</th>
+          <th style="padding:4px 6px;font-weight:600">Saldo</th>
+          <th style="padding:4px 6px;font-weight:600">Status</th>
+        </tr></thead>
+        <tbody>
+        ${snap.empleados.filter(e=>e.dias>0||e.pagado).map(e=>`
+          <tr style="border-top:1px solid var(--border)">
+            <td style="padding:4px 6px;font-weight:600">${e.nombre}</td>
+            <td style="text-align:center;padding:4px 6px">${e.dias}</td>
+            <td style="text-align:center;padding:4px 6px;color:var(--verde);font-weight:700">$${fmt(e.total)}</td>
+            <td style="text-align:center;padding:4px 6px;color:var(--rojo)">${e.abono>0?'-$'+fmt(e.abono):''}</td>
+            <td style="text-align:center;padding:4px 6px;color:var(--rojo)">${e.saldoDespues>0?'$'+fmt(e.saldoDespues):e.abono>0?'✓ Liq.':''}</td>
+            <td style="text-align:center;padding:4px 6px">${e.pagado?'<span style="color:var(--verde);font-weight:700">✓</span>':'<span style="color:var(--rojo)">✗</span>'}</td>
+          </tr>`).join('')}
+        </tbody>
+      </table>
+    </div>`;
+  });
+  document.getElementById('hist-list').innerHTML = html;
+}
+
 function render() {
   document.getElementById('sem-lbl').textContent = semStr(S.semAct);
   renderAsis();
   if(tabAct==='nom') renderNom();
   if(tabAct==='prest') renderPrest();
+  if(tabAct==='hist') renderHistorial();
   if(tabAct==='emps') renderEmps();
 }
 
