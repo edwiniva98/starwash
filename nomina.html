@@ -484,9 +484,9 @@ async function cargar() {
   // Migraciones
   S.empleados = (S.empleados||[]).filter(e=>e.nombre !== 'CARLOS');
   S.empleados.forEach(e=>{ if(e.puesto==='Isla') e.puesto='Lavador'; });
-  // DIDIER siempre inactivo
-  const didier = S.empleados.find(e=>e.nombre==='DIDIER');
-  if(didier) didier.inactivo = true;
+  // Empleados siempre inactivos (dados de baja permanente)
+  const SIEMPRE_INACTIVOS = ['DIDIER','GABRIEL'];
+  S.empleados.forEach(e=>{ if(SIEMPRE_INACTIVOS.includes(e.nombre)) e.inactivo = true; });
   S.prestamos = S.prestamos||[];
   S.semanas = S.semanas||{};
   if(!S.semAct) S.semAct = semLunes(new Date());
