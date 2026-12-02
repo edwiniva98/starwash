@@ -543,7 +543,7 @@ Pregunta de Edwin: {pregunta}"""
                 "Content-Type": "application/json"
             },
             json={
-                "model": "claude-haiku-4-5-20251001",
+                "model": "claude-haiku-4-5",
                 "max_tokens": 800,
                 "system": SYSTEM_PROMPT,
                 "messages": [{"role": "user", "content": mensaje_usuario}]
@@ -2482,6 +2482,20 @@ async def handle_text(update: Update, context: ContextTypes.DEFAULT_TYPE):
     try:
         fecha_detectada = detectar_fecha(texto)
 
+        # Atajos directos — evitan pasar por Claude innecesariamente
+        frases_ultimo = ['dame el último corte', 'dame el ultimo corte', 'último corte',
+                         'ultimo corte', 'dame la lectura', 'lectura del último', 'lectura del ultimo',
+                         'dame el corte', 'ver último corte', 'ver ultimo corte']
+        if any(f in texto_lower for f in frases_ultimo) and not fecha_detectada:
+            await msg.delete()
+            return await cmd_ultimo(update, context)
+
+        frases_hoy = ['cómo va hoy', 'como va hoy', 'resumen de hoy', 'cómo vamos hoy',
+                      'como vamos hoy', 'qué tal hoy', 'que tal hoy']
+        if any(f in texto_lower for f in frases_hoy):
+            await msg.delete()
+            return await cmd_hoy(update, context)
+
         # Preguntas sobre clips aromáticos
         palabras_clips = ['clip', 'clips', 'aromatico', 'aromático', 'aromaticos', 'aromáticos',
                           'inventario clips', 'stock clips', 'cuantos clips', 'cuántos clips']
@@ -2585,7 +2599,7 @@ INSTRUCCIONES:
                     r = await client_ai.post(
                         "https://api.anthropic.com/v1/messages",
                         headers={"x-api-key": CLAUDE_KEY, "anthropic-version": "2023-06-01", "Content-Type": "application/json"},
-                        json={"model": "claude-haiku-4-5-20251001", "max_tokens": 1000, "messages": [{"role": "user", "content": prompt_hist}]},
+                        json={"model": "claude-haiku-4-5", "max_tokens": 1000, "messages": [{"role": "user", "content": prompt_hist}]},
                         timeout=60
                     )
                     data = r.json()
