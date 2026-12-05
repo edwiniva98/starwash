@@ -965,14 +965,14 @@ function renderNom() {
       </td>
       <td style="font-weight:700">${dias}</td>
       <td class="nom-td-saldo">${adeudoAntes>0?'$'+fmt(adeudoAntes):'—'}</td>
-      <td>${adeudoAntes>0?`<input class="nom-inp" type="number" inputmode="decimal" placeholder="0" value="${abonoPrest||''}" onchange="setAbono('${emp.id}',this.value)" onfocus="this.select()"${ro}>`:'—'}</td>
+      <td>${adeudoAntes>0?`<input class="nom-inp" type="number" inputmode="decimal" placeholder="0" value="${abonoPrest||''}" oninput="setAbono('${emp.id}',this.value)" onchange="setAbono('${emp.id}',this.value)" onfocus="this.select()"${ro}>`:'—'}</td>
       <td class="${saldoDespues>0?'nom-td-rojo':''}" style="${saldoDespues===0&&adeudoAntes>0?'color:var(--verde);font-weight:700':''}">
         ${adeudoAntes>0?(saldoDespues>0?'$'+fmt(saldoDespues):'✓ Liq.'):'—'}
       </td>
       <td><input class="nom-inp" type="number" inputmode="decimal" placeholder="0" value="${extraManual||''}" oninput="setExtra('${emp.id}',this.value)" onfocus="this.select()"${ro}>${extraPos>0?`<div style="font-size:9px;color:var(--verde);margin-top:1px">+$${fmt(extraPos)} auto</div>`:''}</td>
-      <td><input class="nom-inp" type="number" inputmode="decimal" placeholder="0" value="${adelanto||''}" onchange="setAdelanto('${emp.id}',this.value)" onfocus="this.select()"${ro}></td>
+      <td><input class="nom-inp" type="number" inputmode="decimal" placeholder="0" value="${adelanto||''}" oninput="setAdelanto('${emp.id}',this.value)" onchange="setAdelanto('${emp.id}',this.value)" onfocus="this.select()"${ro}></td>
       <td style="font-weight:700">$${fmt(semanal)}</td>
-      <td class="nom-td-total">$${fmt(t)}</td>
+      <td class="nom-td-total" data-tot="${emp.id}">$${fmt(t)}</td>
       <td>
         ${cerrada
           ? `<span style="font-size:13px;${datos.pagado?'color:var(--verde);font-weight:900':'color:var(--txt3)'}">${datos.pagado?'✓':'—'}</span>`
@@ -985,8 +985,8 @@ function renderNom() {
   // Fila de totales
   filas += `<tr style="border-top:2px solid var(--verde);background:var(--surface2)">
     <td colspan="8" style="text-align:right;font-size:11px;font-weight:700;color:var(--txt3);padding-right:8px">TOTAL NÓMINA</td>
-    <td class="nom-td-total">$${fmt(globalTotal)}</td>
-    <td style="font-size:10px;font-weight:700;color:var(--verde);white-space:nowrap">$${fmt(totalPagado)}<br><span style="font-weight:400;color:var(--txt3)">pagado</span></td>
+    <td class="nom-td-total" data-tot-global>$${fmt(globalTotal)}</td>
+    <td style="font-size:10px;font-weight:700;color:var(--verde);white-space:nowrap" data-tot-pagado>$${fmt(totalPagado)}<br><span style="font-weight:400;color:var(--txt3)">pagado</span></td>
   </tr>`;
 
   const tabla = `<div style="overflow-x:auto">
@@ -1015,24 +1015,39 @@ function renderNom() {
   if(banner) banner.hidden = !cerrada;
   if(btnCerrar) btnCerrar.hidden = cerrada;
 }
-function setExtra(empId, val) {
+// Guarda el valor del campo sin re-renderizar la tabla (evita destruir el input activo).
+// Solo actualiza el total en la fila y el total global.
+function _setNomCampo(empId, campo, val) {
   const sem = getSemana();
   if(!sem[empId]) sem[empId] = {dias:['','','','','','',''],extra:0,adelanto:0,abono:0,pagado:false};
-  sem[empId].extra = parseFloat(val)||0;
-  guardar(); renderNom();
+  sem[empId][campo] = parseFloat(val)||0;
+  guardar();
+  // Actualizar el total de esta fila y el global sin re-renderizar
+  const emp = S.empleados.find(e=>e.id===empId); if(!emp) return;
+  const {total} = calcTotal(emp);
+  const t = Math.max(0,total);
+  // Buscar celda de total de esta fila por data-empid
+  const totalCell = document.querySelector(`td[data-tot="${empId}"]`);
+  if(totalCell) totalCell.textContent = '$'+fmt(t);
+  // Recalcular global
+  let globalTotal = 0, totalPagado = 0;
+  const activosIds = new Set(S.empleados.filter(e=>!e.inactivo).map(e=>e.id));
+  activosIds.forEach(id=>{
+    const e2 = S.empleados.find(e=>e.id===id); if(!e2) return;
+    const {total:t2} = calcTotal(e2);
+    const tt = Math.max(0,t2);
+    globalTotal += tt;
+    if((sem[id]||{}).pagado) totalPagado += tt;
+  });
+  document.getElementById('nom-total-global').textContent = '$'+fmt(globalTotal);
+  const globalCell = document.querySelector('td[data-tot-global]');
+  if(globalCell) globalCell.innerHTML = '$'+fmt(globalTotal);
+  const pagadoCell = document.querySelector('td[data-tot-pagado]');
+  if(pagadoCell) pagadoCell.innerHTML = '$'+fmt(totalPagado)+'<br><span style="font-weight:400;color:var(--txt3)">pagado</span>';
 }
-function setAdelanto(empId, val) {
-  const sem = getSemana();
-  if(!sem[empId]) sem[empId] = {dias:['','','','','','',''],extra:0,adelanto:0,abono:0,pagado:false};
-  sem[empId].adelanto = parseFloat(val)||0;
-  guardar(); renderNom();
-}
-function setAbono(empId, val) {
-  const sem = getSemana();
-  if(!sem[empId]) sem[empId] = {dias:['','','','','','',''],extra:0,adelanto:0,abono:0,pagado:false};
-  sem[empId].abono = parseFloat(val)||0;
-  guardar(); renderNom();
-}
+function setExtra(empId, val) { _setNomCampo(empId,'extra',val); }
+function setAdelanto(empId, val) { _setNomCampo(empId,'adelanto',val); }
+function setAbono(empId, val) { _setNomCampo(empId,'abono',val); }
 // Al marcar pagado aplicar el abono al saldo del préstamo en Firestore
 function aplicarAbonosPrestamos(semData) {
   S.empleados.forEach(emp=>{
