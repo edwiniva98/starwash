@@ -553,8 +553,14 @@ Pregunta de Edwin: {pregunta}"""
         data = r.json()
 
     if "content" not in data:
-        logger.error(f"Claude error: {data}")
-        return "❌ No pude consultar los datos en este momento."
+        error_type = data.get("error", {}).get("type", "unknown")
+        error_msg  = data.get("error", {}).get("message", str(data))
+        logger.error(f"Claude error [{error_type}]: {error_msg}")
+        if error_type == "authentication_error":
+            return "⚠️ La API key de Claude no es válida. Verifica ANTHROPIC_API_KEY en Railway."
+        if error_type == "overloaded_error":
+            return "⚠️ Claude está saturado en este momento, intenta de nuevo en un momento."
+        return f"❌ No pude consultar los datos ({error_type})."
 
     return data["content"][0]["text"]
 
@@ -2603,6 +2609,15 @@ INSTRUCCIONES:
                         timeout=60
                     )
                     data = r.json()
+                if "content" not in data:
+                    error_type = data.get("error", {}).get("type", "unknown")
+                    error_msg  = data.get("error", {}).get("message", str(data))
+                    logger.error(f"Claude historial error [{error_type}]: {error_msg}")
+                    if error_type == "authentication_error":
+                        await msg.edit_text("⚠️ La API key de Claude no es válida. Verifica ANTHROPIC_API_KEY en Railway.")
+                    else:
+                        await msg.edit_text(f"❌ No pude consultar los datos ({error_type}).")
+                    return
                 respuesta = data["content"][0]["text"]
                 respuesta = respuesta.replace("# ", "").replace("## ", "").replace("### ", "")
                 await msg.edit_text(respuesta, parse_mode="Markdown")
