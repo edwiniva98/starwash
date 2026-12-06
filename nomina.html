@@ -919,11 +919,14 @@ function calcTotal(emp) {
   const adelanto = parseFloat(d.adelanto)||0;
   const abonoPrest = parseFloat(d.abono)||0;
   const saldoPrest = getSaldoPrest(emp.id);
-  // Si ya está marcado pagado, el abono ya fue aplicado al saldo (que puede ser 0), usar abono directo
+  // descPrest = lo que realmente se va a descontar (no puede ser más que el saldo)
   const descPrest = d.pagado ? abonoPrest : Math.min(abonoPrest, saldoPrest);
-  // Saldo a mostrar: si pagado, calcular saldo original antes del abono para mostrar en tarjeta
-  const saldoMostrar = d.pagado ? saldoPrest + abonoPrest : saldoPrest;
-  return { dias, semanal, extra, extraManual, extraPos, adelanto, abonoPrest, descPrest, saldoPrest: saldoMostrar, total: semanal + extra - adelanto - descPrest };
+  // Saldo a mostrar: si ya está pagado el abono ya se aplicó en Firestore, mostrar saldo actual
+  // Si no está pagado, mostrar saldo menos el abono capturado (previsualización)
+  const saldoMostrar = d.pagado ? saldoPrest : Math.max(0, saldoPrest - descPrest);
+  // adeudoAntes = saldo real antes de este abono (para mostrar en columna "Adeudo")
+  const adeudoAntes = saldoPrest;
+  return { dias, semanal, extra, extraManual, extraPos, adelanto, abonoPrest, descPrest, saldoPrest: saldoMostrar, adeudoAntes, total: semanal + extra - adelanto - descPrest };
 }
 function puestoClass(p) {
   if(p==='Cajero') return 'pb-cajero';
@@ -949,14 +952,13 @@ function renderNom() {
 
   let filas = '';
   empsOrden.forEach(emp=>{
-    const {dias,semanal,extra,extraManual,extraPos,adelanto,abonoPrest,descPrest,saldoPrest,total} = calcTotal(emp);
+    const {dias,semanal,extra,extraManual,extraPos,adelanto,abonoPrest,descPrest,saldoPrest,adeudoAntes,total} = calcTotal(emp);
     const t = Math.max(0,total);
     globalTotal += t;
     const datos = sem[emp.id]||{pagado:false};
     if(datos.pagado) totalPagado += t;
 
-    const adeudoAntes = saldoPrest + descPrest; // saldo antes de aplicar abono esta semana
-    const saldoDespues = Math.max(0, saldoPrest - descPrest);
+    const saldoDespues = saldoPrest; // ya viene calculado correctamente desde calcTotal
 
     filas += `<tr class="${datos.pagado?'nom-tr-pagado':''}">
       <td>
