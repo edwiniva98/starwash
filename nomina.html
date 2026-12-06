@@ -1594,9 +1594,9 @@ function abrirImpresionNom() {
       .nom-sub{font-size:8px;color:#555;margin-top:1px;font-family:Arial,sans-serif}
       .nom-semana{font-size:8px;font-weight:700;text-align:right;color:#333;font-family:Arial,sans-serif}
       table{width:100%;border-collapse:collapse;font-family:Arial,sans-serif;font-size:7.5px}
-      th{background:#0f7a45;color:#fff;padding:3px 4px;text-align:center;font-weight:700;font-size:7px;text-transform:uppercase;letter-spacing:.2px}
+      th{background:#0f7a45;color:#fff;padding:2px 4px;text-align:center;font-weight:700;font-size:7px;text-transform:uppercase;letter-spacing:.2px}
       th:first-child{text-align:left;padding-left:5px}
-      td{padding:2.5px 4px;border-bottom:1px solid #e8e8e8;vertical-align:middle;text-align:center;white-space:nowrap}
+      td{padding:1.5px 4px;border-bottom:1px solid #ebebeb;vertical-align:middle;text-align:center;white-space:nowrap;line-height:1.2}
       td:first-child{text-align:left;font-weight:600;padding-left:5px}
       td.money{font-weight:700;color:#0f7a45}
       td.deuda{color:#c0392b}
@@ -1617,14 +1617,12 @@ function abrirImpresionNom() {
 
   let filas = '';
   emps.forEach(emp=>{
-    const {dias,semanal,extra,adelanto,descPrest,saldoPrest,total} = calcTotal(emp);
+    const {dias,semanal,extra,adelanto,descPrest,saldoPrest,adeudoAntes,total} = calcTotal(emp);
     const datos = sem[emp.id]||{pagado:false};
     const t = Math.max(0,total);
     totalNomina += t;
     if(datos.pagado) totalPagado += t;
     const trClass = datos.pagado ? 'pagado' : 'no-pagado';
-    // Adeudo antes del abono de esta semana
-    const adeudoAntes = saldoPrest + descPrest;
     filas += `<tr class="${trClass}">
       <td>${datos.pagado?'<span class="check-col">✓</span> ':'<span style="display:inline-block;width:16px"></span>'} ${emp.nombre}</td>
       <td>${dias}</td>
@@ -1635,7 +1633,7 @@ function abrirImpresionNom() {
       <td>${extra>0?'<span style="color:#1a6e3c">+$'+fmt(extra)+'</span>':''}</td>
       <td class="money">$${fmt(semanal)}</td>
       <td class="money" style="font-size:12px">$${fmt(t)}</td>
-      <td><span class="firma-line"></span></td>
+      <td></td>
     </tr>`;
   });
 
