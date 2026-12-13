@@ -1387,7 +1387,8 @@ function reactivarEmpleado(id) {
 
 // ── CIERRE SEMANAL ────────────────────────────────────────────────
 function pedirCierreSemana() {
-  pedirPin('cerrar-semana','🔒 Cerrar semana','Ingresa la contraseña para cerrar y bloquear esta semana. No se podrá editar después.');
+  if(S.semAct > semLunes(new Date())) { alert('No puedes cerrar una semana futura.'); return; }
+  pedirPin('cerrar-semana','🔒 Cerrar semana '+semStr(S.semAct),'Vas a cerrar SOLO la semana del '+semStr(S.semAct)+'. Ingresa la contraseña para confirmar.');
 }
 function pedirReabrirSemana() {
   pedirPin('reabrir-semana','🔓 Reabrir semana','Ingresa la contraseña para reabrir esta semana y poder editarla de nuevo.');
@@ -1403,6 +1404,7 @@ function ejecutarReabrirSemana() {
 }
 function ejecutarCierreSemana() {
   const semKey = S.semAct;
+  if(semKey > semLunes(new Date())) return;
   if(esSemCerrada(semKey)) return;
   const sem = getSemana();
   const empsActivos = [...S.empleados].filter(e=>!e.inactivo);
