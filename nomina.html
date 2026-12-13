@@ -1627,6 +1627,8 @@ function abrirImpresionNom() {
   const mitad = Math.ceil(emps.length / 2);
   const col1 = emps.slice(0, mitad);
   const col2 = emps.slice(mitad);
+  // Alto de fila para llenar la hoja carta vertical (más empleados = filas más bajas)
+  const filaAlto = Math.max(18, Math.min(38, Math.floor(800/(mitad+1))));
 
   const estilos = `
     <style>
@@ -1635,7 +1637,7 @@ function abrirImpresionNom() {
       .col table{table-layout:fixed;width:100%;border-collapse:collapse;font-size:9px}
       .col th{background:#0f7a45;color:#fff;padding:5px 1px;text-align:center;font-weight:700;font-size:7.5px;text-transform:uppercase;white-space:nowrap;border:1px solid #0a5c33;height:auto}
       .col th.th-nom{text-align:left;padding-left:3px}
-      .col td{padding:0 2px;border:1px solid #bbb;vertical-align:middle;text-align:center;white-space:nowrap;height:29px;font-size:9px;overflow:hidden}
+      .col td{padding:0 2px;border:1px solid #bbb;vertical-align:middle;text-align:center;white-space:nowrap;height:${filaAlto}px;font-size:9.5px;overflow:hidden}
       .col td.nom{text-align:left;padding-left:3px;font-weight:700;font-size:8.5px;text-overflow:ellipsis}
       .col td.money{font-weight:700;color:#0f7a45}
       .col td.deuda{color:#c0392b;font-weight:600}
