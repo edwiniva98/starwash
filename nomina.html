@@ -556,6 +556,22 @@ async function cargar() {
   // Limpiar adeudo del campo viejo en todos los empleados
   S.empleados.forEach(e=>{ e.adeudo = 0; });
 
+  // ── Migración: abonos ahora se aplican al capturarse (campo abonoAplic) ──
+  // Semanas anteriores / ya pagadas: el abono ya estaba aplicado. Semana actual sin pagar: se aplica ahora.
+  let _migAbonos = false;
+  Object.entries(S.semanas).forEach(([semKey, datosSem])=>{
+    Object.entries(datosSem||{}).forEach(([empId, d])=>{
+      if(!d || d.abonoAplic !== undefined) return;
+      const ab = parseFloat(d.abono)||0;
+      if(ab<=0) { d.abonoAplic = 0; return; }
+      if(d.pagado || semKey !== S.semAct) { d.abonoAplic = ab; return; }
+      d.abonoAplic = 0;
+      _aplicarAbonoPrest(empId, d, ab);
+      _migAbonos = true;
+    });
+  });
+  if(_migAbonos) guardarInmediato();
+
   mostrarCargando('');
   render();
 }
@@ -919,15 +935,12 @@ function calcTotal(emp) {
   const extra = extraManual + extraPos;
   const adelanto = parseFloat(d.adelanto)||0;
   const abonoPrest = parseFloat(d.abono)||0;
-  const saldoPrest = getSaldoPrest(emp.id);
-  // descPrest = lo que realmente se va a descontar (no puede ser más que el saldo)
-  const descPrest = d.pagado ? abonoPrest : Math.min(abonoPrest, saldoPrest);
-  // Saldo a mostrar: si ya está pagado el abono ya se aplicó en Firestore, mostrar saldo actual
-  // Si no está pagado, mostrar saldo menos el abono capturado (previsualización)
-  const saldoMostrar = d.pagado ? saldoPrest : Math.max(0, saldoPrest - descPrest);
-  // adeudoAntes = saldo real antes de este abono (para mostrar en columna "Adeudo")
-  const adeudoAntes = d.pagado ? saldoPrest + abonoPrest : saldoPrest;
-  return { dias, semanal, extra, extraManual, extraPos, adelanto, abonoPrest, descPrest, saldoPrest: saldoMostrar, adeudoAntes, total: semanal + extra - adelanto - descPrest };
+  // El abono se aplica al saldo del préstamo en cuanto se captura (ver _aplicarAbonoPrest).
+  // abonoAplic = lo que realmente se descontó del préstamo (nunca más que el saldo que había)
+  const saldoActual = getSaldoPrest(emp.id);          // saldo ya con el abono aplicado
+  const descPrest = parseFloat(d.abonoAplic)||0;
+  const adeudoAntes = saldoActual + descPrest;         // saldo al inicio de la semana
+  return { dias, semanal, extra, extraManual, extraPos, adelanto, abonoPrest, descPrest, saldoPrest: saldoActual, adeudoAntes, total: semanal + extra - adelanto - descPrest };
 }
 function puestoClass(p) {
   if(p==='Cajero') return 'pb-cajero';
@@ -967,9 +980,9 @@ function renderNom() {
         <span class="nom-td-puesto">${emp.puesto}</span>
       </td>
       <td style="font-weight:700">${dias}</td>
-      <td class="nom-td-saldo">${adeudoAntes>0?'$'+fmt(adeudoAntes):'—'}</td>
+      <td class="nom-td-saldo" data-adeudo="${emp.id}">${adeudoAntes>0?'$'+fmt(adeudoAntes):'—'}</td>
       <td>${adeudoAntes>0?`<input class="nom-inp" type="number" inputmode="decimal" placeholder="0" value="${abonoPrest||''}" oninput="setAbono('${emp.id}',this.value)" onchange="setAbono('${emp.id}',this.value)" onfocus="this.select()"${ro}>`:'—'}</td>
-      <td class="${saldoDespues>0?'nom-td-rojo':''}" style="${saldoDespues===0&&adeudoAntes>0?'color:var(--verde);font-weight:700':''}">
+      <td data-saldo="${emp.id}" class="${saldoDespues>0?'nom-td-rojo':''}" style="${saldoDespues===0&&adeudoAntes>0?'color:var(--verde);font-weight:700':''}">
         ${adeudoAntes>0?(saldoDespues>0?'$'+fmt(saldoDespues):'✓ Liq.'):'—'}
       </td>
       <td><input class="nom-inp" type="number" inputmode="decimal" placeholder="0" value="${extraManual||''}" oninput="setExtra('${emp.id}',this.value)" onfocus="this.select()"${ro}>${extraPos>0?`<div style="font-size:9px;color:var(--verde);margin-top:1px">+$${fmt(extraPos)} auto</div>`:''}</td>
@@ -1032,6 +1045,14 @@ function _setNomCampo(empId, campo, val) {
   // Buscar celda de total de esta fila por data-empid
   const totalCell = document.querySelector(`td[data-tot="${empId}"]`);
   if(totalCell) totalCell.textContent = '$'+fmt(t);
+  const cs = calcTotal(emp);
+  const saldoCell = document.querySelector(`td[data-saldo="${empId}"]`);
+  if(saldoCell && cs.adeudoAntes>0) {
+    saldoCell.textContent = cs.saldoPrest>0 ? '$'+fmt(cs.saldoPrest) : '✓ Liq.';
+    saldoCell.className = cs.saldoPrest>0 ? 'nom-td-rojo' : '';
+    saldoCell.style.cssText = cs.saldoPrest===0 ? 'color:var(--verde);font-weight:700' : '';
+  }
+  if(campo==='abono' && typeof renderPrest==='function') renderPrest();
   // Recalcular global
   let globalTotal = 0, totalPagado = 0;
   const activosIds = new Set(S.empleados.filter(e=>!e.inactivo).map(e=>e.id));
@@ -1050,7 +1071,36 @@ function _setNomCampo(empId, campo, val) {
 }
 function setExtra(empId, val) { _setNomCampo(empId,'extra',val); }
 function setAdelanto(empId, val) { _setNomCampo(empId,'adelanto',val); }
-function setAbono(empId, val) { _setNomCampo(empId,'abono',val); }
+function setAbono(empId, val) {
+  const sem = getSemana();
+  if(!sem[empId]) sem[empId] = {dias:['','','','','','',''],extra:0,adelanto:0,abono:0,abonoAplic:0,pagado:false};
+  _aplicarAbonoPrest(empId, sem[empId], Math.max(0, parseFloat(val)||0));
+  _setNomCampo(empId,'abono',val);
+}
+// Ajusta el saldo del préstamo para que refleje el abono capturado (sube o baja la diferencia)
+function _aplicarAbonoPrest(empId, d, nuevo) {
+  const aplic = parseFloat(d.abonoAplic)||0;
+  const delta = nuevo - aplic;
+  if(delta > 0) {
+    let rest = delta;
+    S.prestamos.filter(p=>p.empId===empId && p.id!=='migrado_v2' && p.saldo>0).forEach(p=>{
+      if(rest<=0) return;
+      const desc = Math.min(rest, p.saldo);
+      p.saldo -= desc; rest -= desc;
+    });
+    d.abonoAplic = aplic + (delta - rest);
+  } else if(delta < 0) {
+    let rest = -delta;
+    S.prestamos.filter(p=>p.empId===empId && p.id!=='migrado_v2').reverse().forEach(p=>{
+      if(rest<=0) return;
+      const r = Math.min(rest, p.monto - p.saldo);
+      if(r<=0) return;
+      p.saldo += r; rest -= r;
+    });
+    d.abonoAplic = aplic - (-delta - rest);
+  }
+  if(!d.abonoAplic || d.abonoAplic < 0) d.abonoAplic = 0;
+}
 // Al marcar pagado aplicar el abono al saldo del préstamo en Firestore
 function aplicarAbonosPrestamos(semData) {
   S.empleados.forEach(emp=>{
@@ -1070,37 +1120,8 @@ function aplicarAbonosPrestamos(semData) {
 }
 function togglePagado(empId) {
   const sem = getSemana();
-  if(!sem[empId]) sem[empId] = {dias:['','','','','','',''],extra:0,adelanto:0,abono:0,pagado:false};
-  const marcandoPagado = !sem[empId].pagado;
-  sem[empId].pagado = marcandoPagado;
-  // Al marcar pagado, aplicar abono al saldo del préstamo
-  if(marcandoPagado) {
-    const abono = parseFloat(sem[empId].abono)||0;
-    if(abono>0) {
-      let restante = abono;
-      const prests = S.prestamos.filter(p=>p.empId===empId && p.id!=='migrado_v2' && p.saldo>0);
-      for(const p of prests) {
-        if(restante<=0) break;
-        const desc = Math.min(restante, p.saldo);
-        p.saldo = Math.max(0, p.saldo - desc);
-        restante -= desc;
-      }
-    }
-  } else {
-    // Al desmarcar pagado, restaurar saldo
-    const abono = parseFloat(sem[empId].abono)||0;
-    if(abono>0) {
-      let aRestaurar = abono;
-      const prests = S.prestamos.filter(p=>p.empId===empId && p.id!=='migrado_v2');
-      for(const p of [...prests].reverse()) {
-        if(aRestaurar<=0) break;
-        const maxRest = p.monto - p.saldo;
-        const restaurar = Math.min(aRestaurar, maxRest);
-        p.saldo += restaurar;
-        aRestaurar -= restaurar;
-      }
-    }
-  }
+  if(!sem[empId]) sem[empId] = {dias:['','','','','','',''],extra:0,adelanto:0,abono:0,abonoAplic:0,pagado:false};
+  sem[empId].pagado = !sem[empId].pagado;
   guardarInmediato(); renderNom(); renderPrest();
 }
 function actualizarTotalNom(empId) {
@@ -1424,7 +1445,7 @@ function ejecutarCierreSemana() {
         semanal,
         extra,
         adelanto,
-        abono: parseFloat(datos.abono)||0,
+        abono: descPrest,
         saldoAntes: adeudoAntes,
         saldoDespues: saldoPrest,
         total: Math.max(0,total),
