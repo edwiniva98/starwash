@@ -112,6 +112,7 @@ body{font-family:'Inter',sans-serif;background:var(--bg);color:var(--txt);font-s
 
 /* Nómina rows */
 /* ── TABLA NÓMINA ─────────────────────────────────────────────── */
+[hidden]{display:none!important}
 .nom-tabla{width:100%;border-collapse:collapse;font-size:12px}
 .nom-tabla thead th{background:var(--verde);color:#fff;padding:7px 6px;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;white-space:nowrap;position:sticky;top:0;z-index:2}
 .nom-tabla thead th:first-child{text-align:left;padding-left:10px;border-radius:8px 0 0 0}
@@ -285,7 +286,7 @@ body{font-family:'Inter',sans-serif;background:var(--bg);color:var(--txt);font-s
     <button class="print-btn" style="flex:1;border-radius:10px;padding:10px 14px;font-size:13px;display:flex;align-items:center;gap:6px;justify-content:center" onclick="abrirImpresionNom()">🖨 Imprimir nómina</button>
     <button id="btn-cerrar-semana" style="flex:1;border-radius:10px;padding:10px 14px;font-size:13px;font-weight:700;display:flex;align-items:center;gap:6px;justify-content:center;background:#0f7a45;color:#fff;border:none;cursor:pointer" onclick="pedirCierreSemana()">🔒 Cerrar semana</button>
   </div>
-  <div id="nom-cerrada-banner" hidden style="background:#e6f4ed;border:1px solid #0f7a45;border-radius:10px;padding:10px 14px;font-size:13px;color:#0f7a45;font-weight:600;display:flex;align-items:center;gap:8px">🔒 Semana cerrada — solo lectura</div>
+  <div id="nom-cerrada-banner" hidden style="background:#e6f4ed;border:1px solid #0f7a45;border-radius:10px;padding:10px 14px;font-size:13px;color:#0f7a45;font-weight:600;display:flex;align-items:center;gap:8px"><span style="flex:1">🔒 Semana cerrada — solo lectura</span><button onclick="pedirReabrirSemana()" style="background:#fff;color:#0f7a45;border:1.5px solid #0f7a45;border-radius:8px;padding:6px 12px;font-size:12px;font-weight:700;cursor:pointer">🔓 Reabrir</button></div>
   <div class="card" id="nom-list"></div>
 </div>
 
@@ -925,7 +926,7 @@ function calcTotal(emp) {
   // Si no está pagado, mostrar saldo menos el abono capturado (previsualización)
   const saldoMostrar = d.pagado ? saldoPrest : Math.max(0, saldoPrest - descPrest);
   // adeudoAntes = saldo real antes de este abono (para mostrar en columna "Adeudo")
-  const adeudoAntes = saldoPrest;
+  const adeudoAntes = d.pagado ? saldoPrest + abonoPrest : saldoPrest;
   return { dias, semanal, extra, extraManual, extraPos, adelanto, abonoPrest, descPrest, saldoPrest: saldoMostrar, adeudoAntes, total: semanal + extra - adelanto - descPrest };
 }
 function puestoClass(p) {
@@ -1316,6 +1317,8 @@ function confirmarPin() {
     borrarPrestEmp();
   } else if(pinAccion === 'cerrar-semana') {
     ejecutarCierreSemana();
+  } else if(pinAccion === 'reabrir-semana') {
+    ejecutarReabrirSemana();
   }
   pinAccion = null;
 }
@@ -1386,6 +1389,18 @@ function reactivarEmpleado(id) {
 function pedirCierreSemana() {
   pedirPin('cerrar-semana','🔒 Cerrar semana','Ingresa la contraseña para cerrar y bloquear esta semana. No se podrá editar después.');
 }
+function pedirReabrirSemana() {
+  pedirPin('reabrir-semana','🔓 Reabrir semana','Ingresa la contraseña para reabrir esta semana y poder editarla de nuevo.');
+}
+function ejecutarReabrirSemana() {
+  const semKey = S.semAct;
+  if(S.semanasCerradas) delete S.semanasCerradas[semKey];
+  // Quitar el snapshot del historial; se vuelve a generar al cerrar otra vez
+  S.historial = (S.historial||[]).filter(h=>h.semana!==semKey);
+  guardarInmediato();
+  renderNom();
+  if(typeof renderHistorial === 'function') renderHistorial();
+}
 function ejecutarCierreSemana() {
   const semKey = S.semAct;
   if(esSemCerrada(semKey)) return;
@@ -1397,7 +1412,7 @@ function ejecutarCierreSemana() {
     semanaStr: semStr(semKey),
     fechaCierre: new Date().toLocaleDateString('es-MX',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}),
     empleados: empsActivos.map(emp=>{
-      const {dias,semanal,extra,adelanto,descPrest,saldoPrest,total} = calcTotal(emp);
+      const {dias,semanal,extra,adelanto,descPrest,saldoPrest,adeudoAntes,total} = calcTotal(emp);
       const datos = sem[emp.id]||{};
       return {
         id: emp.id,
@@ -1408,8 +1423,8 @@ function ejecutarCierreSemana() {
         extra,
         adelanto,
         abono: parseFloat(datos.abono)||0,
-        saldoAntes: saldoPrest + (parseFloat(datos.abono)||0),
-        saldoDespues: Math.max(0, saldoPrest - descPrest),
+        saldoAntes: adeudoAntes,
+        saldoDespues: saldoPrest,
         total: Math.max(0,total),
         pagado: datos.pagado||false,
       };
