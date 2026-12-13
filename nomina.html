@@ -1630,31 +1630,23 @@ function abrirImpresionNom() {
 
   const estilos = `
     <style>
-      *{box-sizing:border-box}
-      html,body{margin:0;padding:0;font-family:Arial,sans-serif}
-      .header{display:flex;align-items:center;justify-content:space-between;border-bottom:2px solid #0f7a45;padding-bottom:3px;margin-bottom:5px}
-      .h-titulo{font-size:12px;font-weight:800;color:#0f7a45}
-      .h-sub{font-size:7.5px;color:#555;margin-top:1px}
-      .cols{display:flex;gap:6px}
+      .cols{display:flex;gap:8px;align-items:flex-start}
       .col{flex:1;min-width:0}
-      table{width:100%;border-collapse:collapse;font-size:7.5px}
-      th{background:#0f7a45;color:#fff;padding:2px 2px;text-align:center;font-weight:700;font-size:6.5px;text-transform:uppercase;letter-spacing:.1px;white-space:nowrap;border:1px solid #0a5c33}
-      th.th-nom{text-align:left;padding-left:3px;width:28%}
-      td{padding:1.5px 2px;border:1px solid #e8e8e8;vertical-align:middle;text-align:center;white-space:nowrap;height:12px;font-size:7.5px}
-      td.nom{text-align:left;padding-left:3px;font-weight:600;overflow:hidden;text-overflow:ellipsis;max-width:65px}
-      td.money{font-weight:700;color:#0f7a45}
-      td.deuda{color:#c0392b;font-weight:600}
-      td.prest{color:#e17c00;font-weight:600}
-      tr.pagado td{background:#f0fbf5}
-      tr.no-pag td{color:#aaa}
-      tr.no-pag td.nom{color:#888;font-weight:400}
+      .col table{table-layout:fixed;width:100%;border-collapse:collapse;font-size:9px}
+      .col th{background:#0f7a45;color:#fff;padding:5px 1px;text-align:center;font-weight:700;font-size:7.5px;text-transform:uppercase;white-space:nowrap;border:1px solid #0a5c33;height:auto}
+      .col th.th-nom{text-align:left;padding-left:3px}
+      .col td{padding:0 2px;border:1px solid #bbb;vertical-align:middle;text-align:center;white-space:nowrap;height:29px;font-size:9px;overflow:hidden}
+      .col td.nom{text-align:left;padding-left:3px;font-weight:700;font-size:8.5px;text-overflow:ellipsis}
+      .col td.money{font-weight:700;color:#0f7a45}
+      .col td.deuda{color:#c0392b;font-weight:600}
+      .col td.prest{color:#e17c00;font-weight:600}
+      .col tr.pagado td{background:#eaf7f0}
       .chk{color:#0f7a45;font-weight:900}
-      .totales{display:flex;justify-content:flex-end;gap:6px;margin-top:5px;padding-top:4px;border-top:1.5px solid #0f7a45}
+      .totales{display:flex;justify-content:flex-end;gap:18px;margin-top:10px;padding-top:6px;border-top:2px solid #0f7a45}
       .t-bloque{text-align:right}
-      .t-label{font-size:6.5px;text-transform:uppercase;color:#666;font-weight:700}
-      .t-monto{font-size:11px;font-weight:900;color:#0f7a45}
-      .t-bloque.gris .t-monto{color:#333}
-      @media print{@page{size:letter portrait;margin:7mm}body{margin:0}}
+      .t-label{font-size:8px;text-transform:uppercase;color:#666;font-weight:700}
+      .t-monto{font-size:15px;font-weight:900;color:#0f7a45}
+      .t-bloque.gris .t-monto{color:#222}
     </style>`;
 
   function buildFilas(lista) {
@@ -1677,7 +1669,7 @@ function abrirImpresionNom() {
         <td style="color:#1a6e3c;font-weight:600">${extra>0?'$'+fmt(extra):''}</td>
         <td class="money">$${fmt(semanal)}</td>
         <td class="money" style="font-weight:800">$${fmt(t)}</td>
-        <td style="width:30px"></td>
+        <td></td>
       </tr>`;
     });
     return filas;
@@ -1685,6 +1677,7 @@ function abrirImpresionNom() {
 
   function buildTabla(lista) {
     return `<table>
+      <colgroup><col style="width:24%"><col style="width:5%"><col style="width:9%"><col style="width:9%"><col style="width:9%"><col style="width:8%"><col style="width:8%"><col style="width:9%"><col style="width:10%"><col style="width:9%"></colgroup>
       <thead><tr>
         <th class="th-nom">Nombre</th>
         <th>Días</th>
@@ -1702,12 +1695,7 @@ function abrirImpresionNom() {
   }
 
   const html = `${estilos}
-    <div class="header">
-      <div>
-        <div class="h-titulo">⭐ Star Wash — Nómina semanal</div>
-        <div class="h-sub">${semStr(S.semAct)} &nbsp;·&nbsp; Pago: ${new Date().toLocaleDateString('es-MX',{day:'2-digit',month:'short',year:'numeric'})}</div>
-      </div>
-    </div>
+    <div style="font-size:10px;color:#555;margin-bottom:6px">Fecha de pago: ${new Date().toLocaleDateString('es-MX',{day:'2-digit',month:'short',year:'numeric'})}</div>
     <div class="cols">
       <div class="col">${buildTabla(col1)}</div>
       <div class="col">${buildTabla(col2)}</div>
