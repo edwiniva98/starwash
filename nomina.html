@@ -114,7 +114,8 @@ body{font-family:'Inter',sans-serif;background:var(--bg);color:var(--txt);font-s
 /* ── TABLA NÓMINA ─────────────────────────────────────────────── */
 [hidden]{display:none!important}
 .nom-tabla{width:100%;border-collapse:collapse;font-size:12px}
-.nom-tabla thead th{background:var(--verde);color:#fff;padding:7px 6px;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;white-space:nowrap;position:sticky;top:0;z-index:2}
+.nom-tabla thead th{background:var(--verde);color:#fff;padding:7px 6px;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;white-space:nowrap;position:sticky;top:calc(env(safe-area-inset-top,0px) + var(--hdr-h,110px) - 1px);z-index:5}
+#nom-list{overflow:visible}
 .nom-tabla thead th:first-child{text-align:left;padding-left:10px;border-radius:8px 0 0 0}
 .nom-tabla thead th:last-child{border-radius:0 8px 0 0}
 .nom-tabla tbody tr{border-bottom:1px solid var(--border);transition:background .15s}
@@ -951,6 +952,11 @@ function puestoClass(p) {
 function esSemCerrada(semKey) {
   return !!(S.semanasCerradas && S.semanasCerradas[semKey||S.semAct]);
 }
+function _setHdrH() {
+  const h = document.querySelector('.hdr');
+  if(h) document.documentElement.style.setProperty('--hdr-h', h.offsetHeight+'px');
+}
+window.addEventListener('resize', _setHdrH);
 function renderNom() {
   const sem = getSemana();
   const cerrada = esSemCerrada();
@@ -1005,7 +1011,7 @@ function renderNom() {
     <td style="font-size:10px;font-weight:700;color:var(--verde);white-space:nowrap" data-tot-pagado>$${fmt(totalPagado)}<br><span style="font-weight:400;color:var(--txt3)">pagado</span></td>
   </tr>`;
 
-  const tabla = `<div style="overflow-x:auto">
+  const tabla = `<div>
     <table class="nom-tabla">
       <thead><tr>
         <th>Empleado</th>
@@ -1024,6 +1030,7 @@ function renderNom() {
   </div>`;
 
   document.getElementById('nom-list').innerHTML = tabla;
+  _setHdrH();
   document.getElementById('nom-total-global').textContent = '$'+fmt(globalTotal);
 
   const banner = document.getElementById('nom-cerrada-banner');
