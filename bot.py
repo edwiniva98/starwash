@@ -1234,6 +1234,35 @@ async def cmd_fecha(update: Update, context: ContextTypes.DEFAULT_TYPE):
     resumen = generar_resumen_firebase(cortes[0])
     await msg.edit_text(resumen, parse_mode="Markdown")
 
+async def cmd_billetes(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Billetes entregados por día (turno día + noche) de los últimos 7 días."""
+    if not await check_allowed(update): return
+    msg = await update.message.reply_text("⏳ Calculando billetes entregados...")
+    try:
+        cortes = await get_cortes(limit=40)
+        por_dia = {}
+        for c in cortes:
+            caja = c.get("caja", {}) if isinstance(c.get("caja"), dict) else {}
+            bill = float(caja.get("billetes", c.get("billetes", 0)) or 0)
+            d = por_dia.setdefault(c.get("fecha", "—"), {"D": 0.0, "N": 0.0})
+            d[c.get("turno", "D") if c.get("turno") in ("D", "N") else "D"] += bill
+        if not por_dia:
+            await msg.edit_text("No hay cortes guardados aún.")
+            return
+        dias = sorted(por_dia.keys(), reverse=True)[:7]
+        texto = "💵 *Billetes entregados por día*\n\n"
+        total = 0.0
+        for f in dias:
+            dd, nn = por_dia[f]["D"], por_dia[f]["N"]
+            t = dd + nn
+            total += t
+            texto += f"📅 *{f}*: {fmt(t)}  (☀️ {fmt(dd)} | 🌙 {fmt(nn)})\n"
+        texto += f"\n*Total {len(dias)} días: {fmt(total)}*"
+        await msg.edit_text(texto, parse_mode="Markdown")
+    except Exception as e:
+        logger.error(f"Error billetes: {e}")
+        await msg.edit_text("❌ No pude calcular los billetes entregados.")
+
 async def cmd_clips(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not await check_allowed(update): return
     msg = await update.message.reply_text("⏳ Revisando inventario de clips...")
@@ -2502,6 +2531,10 @@ async def handle_text(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await msg.delete()
             return await cmd_hoy(update, context)
 
+        if 'billetes' in texto_lower and any(w in texto_lower for w in ['entreg','diario','día','dia','cuánto','cuanto']) and not any(m in texto_lower for m in ['venta','tarjeta']):
+            await msg.delete()
+            return await cmd_billetes(update, context)
+
         # Preguntas sobre clips aromáticos
         palabras_clips = ['clip', 'clips', 'aromatico', 'aromático', 'aromaticos', 'aromáticos',
                           'inventario clips', 'stock clips', 'cuantos clips', 'cuántos clips']
@@ -2990,6 +3023,7 @@ def main():
     app.add_handler(CommandHandler("actualizar_cortes", cmd_actualizar_cortes))
     app.add_handler(CommandHandler("exportar", cmd_exportar))
     app.add_handler(CommandHandler("clips", cmd_clips))
+    app.add_handler(CommandHandler("billetes", cmd_billetes))
     app.add_handler(CommandHandler("aromas1900", cmd_recalcular_clips))
     app.add_handler(CommandHandler("stock_mat", cmd_stock_mat))
     app.add_handler(CommandHandler("sacar", cmd_sacar_mat))
